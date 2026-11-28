@@ -47,10 +47,17 @@
       unwrap(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: cleanUrl() + (mode === 'teacher' ? '#teacher' : mode === 'parent' ? '#parent' : '#signin') } }));
     },
     // One emailed 6 digit code works for "forgot password" and for a first sign in.
-    async sendCode(email) {
-      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
-      if (error && /rate|seconds|too many/i.test(error.message)) throw new Error('Please wait a minute before asking for another code.');
+    // The email holds a 6 digit code, or (with Supabase's standard email) a sign in link that brings you back here.
+    async sendCode(email, mode) {
+      const m = mode === 'teacher' ? 'teacher' : mode === 'parent' ? 'parent' : 'student';
+      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: cleanUrl() + '?m=' + m } });
+      if (error && /rate|seconds|too many|limit/i.test(error.message)) throw new Error('Too many sign in emails were sent just now. Please wait a while, or sign in with your password.');
       // any other error (unregistered email) is hidden on purpose, so nobody can test which emails exist
+    },
+    // Which sign in buttons are switched on in Supabase (so the page never shows a Google button that can't work).
+    async providers() {
+      const r = await fetch(cfg.supabaseUrl + '/auth/v1/settings', { headers: { apikey: cfg.supabaseAnonKey } });
+      return (await r.json()).external || {};
     },
     async verifyCode(email, token) { unwrap(await sb.auth.verifyOtp({ email, token, type: 'email' })); },
     async setPassword(password) { unwrap(await sb.auth.updateUser({ password })); },

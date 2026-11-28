@@ -67,7 +67,7 @@
     const sub = m === 'teacher' ? 'Sign in to manage your courses, students and lectures.' : m === 'parent' ? `Use the email ${C.teacherShort} registered for you as a parent.` : `Use the Gmail address ${C.teacherShort} registered for you.`;
     const err = S.err ? `<p class="err" role="alert">${esc(S.err)}</p>${S.switchTo ? `<button class="btn ghost" data-go="${S.switchTo === 'teacher' ? 'teacher' : S.switchTo === 'parent' ? 'parent' : 'signin'}">Go to ${S.switchTo === 'teacher' ? 'teacher portal' : S.switchTo + ' sign in'}</button>` : ''}` : '';
     let body;
-    if (S.auth === 'code') body = `<div><h1>Check your email</h1><p class="muted">If <b>${esc(S.email)}</b> is registered, we've emailed it a 6 digit code. It can take a minute, and sometimes lands in Spam.</p></div>
+    if (S.auth === 'code') body = `<div><h1>Check your email</h1><p class="muted">If <b>${esc(S.email)}</b> is registered, we've sent it a sign in email. It can take a minute, and sometimes lands in Spam.</p><p class="muted small">If the email has a <b>6 digit code</b>, type it below. If it has a <b>Log In</b> button, open it on this same phone or laptop, in this same browser, and you'll be signed in.</p></div>
       <form class="stack" data-submit="verify"><label class="field">6 digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="code" placeholder="000000" required></label>${err}
       <button class="btn lg" ${S.busy ? 'disabled' : ''}>Verify code</button></form>
       <div class="row between"><button class="link" data-act="resend">Send a new code</button><button class="link" data-act="back">Back to sign in</button></div>`;
@@ -82,7 +82,7 @@
       ${b.request_pending || S.requested ? `<p class="note ok">Request sent to ${C.teacherShort}. Sign in again once she approves it.</p>` : `<button class="btn ${b.can_swap ? 'ghost' : ''}" data-act="request">Ask ${C.teacherShort} to reset my devices</button>`}
       <button class="link" data-act="cancelBlocked">Back to sign in</button>`;
     } else {
-      const g = !S.academy || S.academy.allow_google !== false, p = !S.academy || S.academy.allow_password !== false;
+      const g = S.googleOn !== false && (!S.academy || S.academy.allow_google !== false), p = !S.academy || S.academy.allow_password !== false;
       body = `${m !== 'teacher' ? `<div class="seg"><button data-go="signin" aria-pressed="${m === 'student'}">Student</button><button data-go="parent" aria-pressed="${m === 'parent'}">Parent</button></div>` : ''}
       <div><h1>${title}</h1><p class="muted">${sub}</p></div>${S.msg ? `<p class="note">${esc(S.msg)}</p>` : ''}
       ${g ? `<button class="gbtn" data-act="google">${icon(I.user)} Continue with Google</button>` : ''}${g && p ? '<div class="or">or use your password</div>' : ''}
@@ -340,7 +340,7 @@
     eye(b) { const i = $('#pw'); i.type = i.type === 'password' ? 'text' : 'password'; b.textContent = i.type === 'password' ? 'Show' : 'Hide'; },
     forgot() { const e = $('#email'); if (e && e.value) S.email = e.value.trim().toLowerCase(); S.auth = 'forgot'; S.err = ''; S.msg = ''; render(); },
     back() { S.auth = 'login'; S.err = ''; render(); },
-    async resend() { try { await A.sendCode(S.email); toast('New code sent. Check your email.'); } catch (e) { S.err = e.message; render(); } },
+    async resend() { try { await A.sendCode(S.email, S.mode); toast('New code sent. Check your email.'); } catch (e) { S.err = e.message; render(); } },
     async swap(b) { try { const r = await A.swapDevice(b.dataset.id); if (r.status === 'ok') { S.me = r.member; S.academy = r.academy; S.blocked = null; S.auth = 'login'; toast('Old device signed out. You’re in on this device.'); go('home'); startHeartbeat(); } else { S.err = 'That swap isn’t allowed right now.'; render(); } } catch { toast('Please try again.'); } },
     async request() { try { await A.requestReset(`Device limit reached on ${A.deviceLabel()}`); S.requested = true; render(); } catch { toast('Please try again.'); } },
     async cancelBlocked() { await A.signOut(); S.blocked = null; S.auth = 'login'; render(); },
@@ -388,7 +388,7 @@
       const email = $('#femail').value.trim().toLowerCase(); S.email = email;
       if (!EMAIL.test(email)) { S.err = 'Enter a valid email address.'; return render(); }
       S.busy = true; render();
-      try { await A.sendCode(email); S.auth = 'code'; S.err = ''; } catch (e) { S.err = e.message; }
+      try { await A.sendCode(email, S.mode); S.auth = 'code'; S.err = ''; } catch (e) { S.err = e.message; }
       S.busy = false; render();
     },
     async verify() {
@@ -514,7 +514,11 @@
   A.onAuth((ev) => { if (ev === 'SIGNED_OUT' && S.me) forceOut('signed_out'); });
 
   (async function boot() {
+    // coming back from an emailed sign in link: ?m= says which sign in page it came from
+    const qm = new URLSearchParams(location.search).get('m');
+    if (qm && !location.hash) history.replaceState(null, '', location.pathname + location.search + '#' + (qm === 'teacher' ? 'teacher' : qm === 'parent' ? 'parent' : 'signin'));
     S.mode = modeOf();
+    if (A.providers) A.providers().then((p) => { S.googleOn = !!p.google; if (!S.me) render(); }).catch(() => {});
     try { const s = await A.session(); if (s) { await afterSignIn(); if (S.me || S.auth === 'blocked') return; } } catch {}
     render();
   })();
