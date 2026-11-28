@@ -153,24 +153,22 @@
     }, 1000);
 
     // ── PART 4: watermark that moves, and pauses the video if someone hides it ──
-    const markText = `${data.watermark}  ·  ${data.email || ''}  ·  ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
-    let wm, corner;
+    // Only the student's name, small, in the top corner of the video.
+    const markText = String(data.watermark || '').split(',')[0].trim();
+    let corner;
     const makeMarks = () => {
-      wm && wm.remove(); corner && corner.remove();
-      wm = el('div', 'wm'); wm.textContent = markText; wm.setAttribute('aria-hidden', 'true');
-      corner = el('div', 'wm2'); corner.textContent = data.email || data.watermark; corner.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(wm); wrap.appendChild(corner); place();
+      corner && corner.remove();
+      corner = el('div', 'wm2'); corner.textContent = markText; corner.setAttribute('aria-hidden', 'true');
+      wrap.appendChild(corner);
     };
-    const place = () => { if (!wm) return; wm.style.left = (4 + Math.random() * 52) + '%'; wm.style.top = (6 + Math.random() * 72) + '%'; };
-    let moveT; const mover = () => { place(); moveT = setTimeout(mover, 10000 + Math.random() * 10000); };
-    makeMarks(); moveT = setTimeout(mover, 10000 + Math.random() * 10000);
+    makeMarks();
     const visible = (n) => { if (!n || !wrap.contains(n) || n.textContent.trim() === '') return false;
       const cs = getComputedStyle(n), r = n.getBoundingClientRect();
       return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) >= 0.15 && r.width > 20 && r.height > 6 && !n.hidden; };
     let strikes = 0;
     const guard = () => {
       if (dead) return;
-      if (visible(wm) && visible(corner) && wm.textContent === markText) return;
+      if (visible(corner) && corner.textContent === markText) return;
       strikes++; v.pause(); makeMarks();
       hooks.notice && hooks.notice('The name on the video is required. The video was paused.');
       if (strikes >= 3) stop('tamper');
@@ -211,7 +209,7 @@
 
     function destroy() {
       if (dead) return; dead = true;
-      clearInterval(clock); clearInterval(beatT); clearInterval(guardT); clearTimeout(moveT); mo.disconnect();
+      clearInterval(clock); clearInterval(beatT); clearInterval(guardT); mo.disconnect();
       try { v.destroy(); } catch {}
     }
     return {

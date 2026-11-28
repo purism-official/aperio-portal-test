@@ -103,9 +103,9 @@ main{padding:24px clamp(16px,3vw,40px) 80px;animation:rise .4s ease both}
 .psel{width:auto;padding:4px 6px;font:700 13px var(--ui);background:rgba(0,0,0,.4);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px}
 .psel[hidden]{display:none}
 .wm{position:absolute;z-index:5;color:rgba(255,255,255,.42);font:800 clamp(11px,1.5vw,17px) var(--ui);pointer-events:none;transition:left 1.6s ease,top 1.6s ease;text-shadow:0 1px 2px rgba(0,0,0,.5);white-space:nowrap;user-select:none}
-.wm2{position:absolute;z-index:5;right:12px;top:10px;color:rgba(255,255,255,.3);font:700 11px var(--ui);pointer-events:none;user-select:none}
+.wm2{position:absolute;z-index:5;right:14px;top:12px;color:rgba(255,255,255,.6);font:700 clamp(11px,1.2vw,14px) var(--ui);text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none;user-select:none;white-space:nowrap}
 .player:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
-.player:fullscreen .wm{font-size:22px}
+.player:fullscreen .wm2{font-size:18px}
 @media (max-width:600px){.psel[data-p=quality],.pb[data-p=mute]{display:none}.pt[data-p=dur]{display:none}}
 .meter{display:block;height:6px;background:var(--sunk);border-radius:6px;overflow:hidden;margin:6px 0 2px}.meter i{display:block;height:100%;background:var(--mint);border-radius:6px}
 .alertline{border-left:4px solid var(--rose)}

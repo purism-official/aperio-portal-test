@@ -159,7 +159,7 @@
     const t = S.cache.titles && S.cache.titles[id];
     return `<a class="crumb" href="${back}">Back to course</a>${t ? head(esc(t.title), '') : ''}
       <div class="lesson"><div class="vwrap" id="vwrap" aria-label="Lecture video"></div>
-      <div class="row between pad-t"><p class="muted small">This lecture plays inside the portal only, on one screen at a time. Your name moves across the video, so recordings can be traced.</p>
+      <div class="row between pad-t"><p class="muted small">This lecture plays inside the portal only, on one screen at a time. Your name shows on the video, so recordings can be traced.</p>
       ${S.me.role === 'student' ? '<span class="tag" id="wprog">Progress saves as you watch</span>' : '<span class="tag">Teacher preview</span>'}</div></div>`;
   }
   function mountPlayer() {
