@@ -214,15 +214,30 @@
   // ───────── teacher ─────────
   async function teacherData(force) {
     if (!force && S.cache.t && Date.now() - S.cache.t.at < 15000) return S.cache.t;
-    const [members, devices, requests, academy, courses] = await Promise.all([A.members(), A.allDevices(), A.requests(), A.academy(), A.courses()]);
+    const safe = (p) => p.catch(() => []);
+    const [members, devices, requests, academy, courses, watch, week, lectsAll] = await Promise.all([A.members(), A.allDevices(), A.requests(), A.academy(), A.courses(),
+      safe(A.watchProgress()), safe(A.recentPlays(7)), safe(A.allLectures())]);
     S.academy = { ...S.academy, ...academy }; S.cache.reqCount = requests.length;
-    return (S.cache.t = { members, devices, requests, academy, courses, at: Date.now() });
+    return (S.cache.t = { members, devices, requests, academy, courses, watch, week, lectsAll, at: Date.now() });
+  }
+  // ───────── watch time ─────────
+  const dur = (s) => { s = Math.round(s || 0); if (s > 0 && s < 60) return 'under 1 min'; const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+  function watchOf(t, memberId, courseId) {
+    const inCourse = (lid) => !courseId || (t.lectsAll.find((l) => l.id === lid) || {}).course_id === courseId;
+    const rows = t.watch.filter((p) => p.member_id === memberId && inCourse(p.lecture_id));
+    return {
+      total: rows.reduce((a, p) => a + (p.seconds || 0), 0),
+      week: t.week.filter((p) => p.member_id === memberId && inCourse(p.lecture_id)).reduce((a, p) => a + (p.watched_s || 0), 0),
+      done: rows.filter((p) => p.completed).length,
+      last: rows.map((p) => p.updated_at).sort().pop() || null,
+      rows,
+    };
   }
   async function homeTeacher() {
     const t = await teacherData(true), st = t.members.filter((m) => m.role === 'student');
     return head(`Assalam o Alaikum, ${esc(S.me.name.split(' ').slice(-2).join(' '))}`, 'Your academy at a glance.', '<a class="btn" href="#courses">Upload a lecture</a><a class="btn ghost" href="#students">Add a student</a>') +
       `<div class="kpis"><a class="kpi" href="#students"><strong>${st.filter((m) => m.status === 'active').length}</strong><span>Active students</span></a><a class="kpi" href="#students"><strong>${st.filter((m) => m.status === 'invited').length}</strong><span>Invited, not signed in yet</span></a>
-      <a class="kpi" href="#students"><strong>${t.requests.length}</strong><span>Device reset requests</span></a><a class="kpi" href="#courses"><strong>${t.courses.length}</strong><span>Courses</span></a></div>`;
+      <a class="kpi" href="#students"><strong>${t.requests.length}</strong><span>Device reset requests</span></a><a class="kpi" href="#courses"><strong>${t.courses.length}</strong><span>Courses</span></a><a class="kpi" href="#students"><strong>${dur(t.week.reduce((a, p) => a + (p.watched_s || 0), 0))}</strong><span>Watched by students, last 7 days</span></a></div>`;
   }
   async function students() {
     const t = await teacherData(), devs = (id) => t.devices.filter((d) => d.member_id === id), q = (S.cache.q || '').toLowerCase();
@@ -236,9 +251,10 @@
       (t.requests.length ? `<section class="card warnline"><h2>Device reset requests</h2><div class="list">${t.requests.map((r) => { const m = t.members.find((x) => x.id === r.member_id) || { name: 'Unknown' };
         return `<div class="item"><span class="av">${initials(m.name)}</span><div class="grow"><b>${esc(m.name)}</b><span class="muted small">“${esc(r.reason)}” ${when(r.created_at)}</span></div><button class="btn sm" data-act="approve" data-id="${r.id}">Approve</button><button class="btn ghost sm" data-act="decline" data-id="${r.id}">Decline</button></div>`; }).join('')}</div></section>` : '') +
       `<div class="cols wide"><section class="card"><div class="row between"><h2>Registered emails</h2><input id="q" type="search" placeholder="Search name or email" value="${esc(S.cache.q || '')}" aria-label="Search"></div>
-      <div class="table"><table><thead><tr><th>Name</th><th>Status</th><th>Devices</th><th></th></tr></thead><tbody>${people.filter((m) => !q || (m.name + ' ' + m.email).toLowerCase().includes(q)).map((m) => `<tr><td><b>${esc(m.name)}</b>${m.role === 'parent' ? ' <span class="tag">Parent</span>' : ''}<span class="muted small block">${esc(m.email)}</span></td>
+      <div class="table"><table><thead><tr><th>Name</th><th>Status</th><th>Devices</th><th>Watch time</th><th></th></tr></thead><tbody>${people.filter((m) => !q || (m.name + ' ' + m.email).toLowerCase().includes(q)).map((m) => `<tr><td><b>${esc(m.name)}</b>${m.role === 'parent' ? ' <span class="tag">Parent</span>' : ''}<span class="muted small block">${esc(m.email)}</span></td>
       <td>${tag(m)}<span class="muted small block">${m.last_sign_in_at ? when(m.last_sign_in_at) : 'Never signed in'}</span></td><td>${m.role === 'student' ? `<span class="${devs(m.id).length >= t.academy.device_limit ? 'full' : ''}">${devs(m.id).length} of ${t.academy.device_limit}</span>` : devs(m.id).length}</td>
-      <td><button class="btn ghost sm" data-act="manage" data-id="${m.id}">Manage</button></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No students yet. Add your first one.</td></tr>'}</tbody></table></div></section>
+      <td>${m.role === 'student' ? (() => { const w = watchOf(t, m.id); return `<b>${dur(w.total)}</b><span class="muted small block">${w.week ? dur(w.week) + ' this week' : 'None this week'}${w.last ? ', last ' + when(w.last) : ''}</span>`; })() : ''}</td>
+      <td><button class="btn ghost sm" data-act="manage" data-id="${m.id}">Manage</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No students yet. Add your first one.</td></tr>'}</tbody></table></div></section>
       <section class="card"><h2>Sign in settings</h2><p class="small b">Devices per student</p><div class="seg">${[2, 3].map((n) => `<button data-act="limit" data-n="${n}" aria-pressed="${t.academy.device_limit === n}">${n} devices</button>`).join('')}</div>
       <p class="small b pad-t">Shown on your sign in page</p><label class="chk"><input type="checkbox" id="setG" ${t.academy.allow_google ? 'checked' : ''}> Continue with Google</label><label class="chk"><input type="checkbox" id="setP" ${t.academy.allow_password ? 'checked' : ''}> Email and password</label>
       <p class="small b pad-t">Device removals a student can do alone, every 30 days</p><div class="seg">${[0, 1, 2, 3].map((n) => `<button data-act="removals" data-n="${n}" aria-pressed="${(t.academy.device_removals_per_month ?? 2) === n}">${n}</button>`).join('')}</div>
@@ -249,6 +265,9 @@
     const devs = t.devices.filter((d) => d.member_id === id), child = m.child_id && t.members.find((x) => x.id === m.child_id);
     return `<div class="mcard"><div class="row between"><div><h2>${esc(m.name)}</h2><p class="muted">${esc(m.email)}${child ? ', parent of ' + esc(child.name) : ''}</p></div><button class="btn ghost sm" data-act="close">Close</button></div>
       <h3>Devices</h3>${devs.length ? `<div class="list">${devs.map((d) => `<div class="item">${devIcon(d.label)}<div class="grow"><b>${esc(d.label)}</b><span class="muted small">Last active ${when(d.last_seen_at)}</span></div><button class="btn ghost sm" data-act="tRmDev" data-id="${d.id}" data-m="${id}">Remove</button></div>`).join('')}</div>` : '<p class="muted small">Not signed in on any device.</p>'}
+      ${m.role === 'student' ? (() => { const w = watchOf(t, id); const title = (lid) => (t.lectsAll.find((l) => l.id === lid) || {}).title || 'Lecture';
+        return `<h3>Watch time</h3><div class="kpis mini"><div class="kpi"><strong>${dur(w.total)}</strong><span>All time</span></div><div class="kpi"><strong>${dur(w.week)}</strong><span>Last 7 days</span></div><div class="kpi"><strong>${w.done}</strong><span>Lectures finished</span></div></div>
+        ${w.rows.length ? `<div class="plays">${w.rows.slice().sort((x, y) => (y.updated_at || '').localeCompare(x.updated_at || '')).map((p) => `<div><b>${esc(title(p.lecture_id))}</b><span class="muted small">${dur(p.seconds)} watched · ${p.percent || 0}%${p.completed ? ' · <b class="ok">finished</b>' : ''} · ${when(p.updated_at)}</span></div>`).join('')}</div>` : '<p class="muted small">Hasn’t watched any lecture yet.</p>'}`; })() : ''}
       ${m.role === 'student' ? `<h3>Recent lecture plays</h3>${!S.cache.plays || !S.cache.plays[id] ? '<p class="muted small">Loading…</p>' : S.cache.plays[id].length ? `<div class="plays">${S.cache.plays[id].slice(0, 8).map((p) => `<div><b>${esc(p.lecture)}</b><span class="muted small">${when(p.started_at)} · ${esc(p.device)} · ${esc(p.ip || 'unknown IP')}${p.end_reason === 'replaced' ? ' · <b class="warnc">stopped by another screen</b>' : ''}</span></div>`).join('')}</div>` : '<p class="muted small">No lectures played yet.</p>'}` : ''}
       <form class="stack" data-submit="editMember" data-id="${id}"><label class="field">Name<input id="eName" value="${esc(m.name)}" required></label><label class="field">Email<input id="eEmail" type="email" value="${esc(m.email)}" required></label>
       <p class="muted small">Changing the email signs the old account out and makes this a new invite.</p><button class="btn ghost">Save details</button></form>
@@ -276,7 +295,11 @@
     S.cache.lects = lects; S.cache.courseNotes = notes;
     const kids = t.members.filter((m) => m.role === 'student'), live = lects.filter((l) => !l.deleted_at), gone = lects.filter((l) => l.deleted_at);
     const rel = (l) => !l.video_source ? '<span class="tag warn">Uploading</span>' : l.release_at && new Date(l.release_at) > new Date() ? `<span class="tag">Releases ${day(l.release_at)}</span>` : '<span class="tag ok">Live</span>';
-    return `<a class="crumb" href="#courses">Courses</a>` + head(esc(c.title), `${live.length} lectures, ${enrolled.length} students with access.`) +
+    const released = live.filter((l) => !l.release_at || new Date(l.release_at) <= new Date()).length;
+    const watchRows = kids.filter((k) => enrolled.includes(k.id)).map((k) => ({ k, w: watchOf(t, k.id, id) })).sort((x, y) => y.w.total - x.w.total);
+    const watchCard = `<section class="card"><h2>Watch time <small>${watchRows.length} student${watchRows.length === 1 ? '' : 's'} with access</small></h2>${watchRows.length ? `<div class="table"><table><thead><tr><th>Student</th><th>Watched</th><th>Last 7 days</th><th>Lectures finished</th><th>Last watched</th></tr></thead><tbody>${watchRows.map(({ k, w }) => `<tr><td><b>${esc(k.name)}</b></td><td>${dur(w.total)}</td><td>${dur(w.week)}</td><td>${w.done} of ${released}</td><td>${w.last ? when(w.last) : '<span class="muted">Not started</span>'}</td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small pad-t">Counted from real playing time only. Skipping ahead doesn’t count, and a lecture is finished at 90 percent watched.</p>` : '<p class="muted">Give students access to see their watch time.</p>'}</section>`;
+    return `<a class="crumb" href="#courses">Courses</a>` + head(esc(c.title), `${live.length} lecture${live.length === 1 ? '' : 's'}, ${enrolled.length} student${enrolled.length === 1 ? '' : 's'} with access.`) + watchCard +
       `<section class="card"><h2>Upload a lecture</h2><form class="formgrid" data-submit="upload"><label class="field">Title<input id="uTitle" required maxlength="160"></label><label class="field">Topic<input id="uTopic" maxlength="120" placeholder="Functions"></label>
       <label class="field">Release on (optional)<input id="uDate" type="date"></label><label class="field">Video file<input id="uFile" type="file" accept="video/*" required></label>
       <div class="up" id="up" hidden><i></i></div><button class="btn">Upload</button></form>

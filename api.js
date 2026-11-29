@@ -97,6 +97,10 @@
     // ── teacher
     async academy() { return unwrap(await sb.from('academies').select('id,name,device_limit,device_removals_per_month,allow_google,allow_password').eq('id', ACAD).single()); },
     teacherAlerts: () => rpc('teacher_alerts', { p_academy: ACAD }),
+    // Watch time. Row level security only returns this academy's students to its teacher.
+    async watchProgress() { return unwrap(await sb.from('progress').select('member_id,lecture_id,seconds,percent,completed,updated_at')); },
+    async recentPlays(days) { return unwrap(await sb.from('play_sessions').select('member_id,lecture_id,watched_s,started_at').gte('started_at', new Date(Date.now() - days * 864e5).toISOString())); },
+    async allLectures() { return unwrap(await sb.from('lectures').select('id,title,course_id,duration_s,deleted_at').order('position')); },
     memberPlays: (memberId) => rpc('member_plays', { p_member: memberId }),
     async updateAcademy(patch) { unwrap(await sb.from('academies').update(patch).eq('id', ACAD)); },
     async members() { return unwrap(await sb.from('members').select('*').eq('academy_id', ACAD).order('role').order('name')); },
