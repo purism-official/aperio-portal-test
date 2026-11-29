@@ -28,6 +28,7 @@
       try {
         const res = await A.registerDevice(S.mode);
         if (res.status === 'ok') {
+          try { localStorage.setItem('aperio-mode', res.member.role === 'teacher' ? 'teacher' : res.member.role === 'parent' ? 'parent' : 'student'); } catch {}
           S.me = res.member; S.academy = res.academy; S.auth = 'login'; S.err = ''; S.blocked = null;
           if (S.afterPw) { S.afterPw = false; go('set-password'); } else if (['signin', 'parent', 'teacher', ''].includes(route()[0])) go('home'); else render();
           startHeartbeat(); return;
@@ -61,7 +62,14 @@
   }
 
   // ───────── sign in screens ─────────
-  const modeOf = () => { const r = route()[0]; return r === 'teacher' ? 'teacher' : r === 'parent' ? 'parent' : 'student'; };
+  // Which sign in page is in use. Inside the portal (#home, #courses...) the hash doesn't say, so the
+  // mode from the last successful sign in on this browser is used; otherwise a teacher who refreshes
+  // the dashboard would be treated as a student.
+  const savedMode = () => { try { return localStorage.getItem('aperio-mode') || ''; } catch { return ''; } };
+  const modeOf = () => { const r = route()[0];
+    if (r === 'teacher' || r === 'parent') return r;
+    if (r === 'signin') return 'student';
+    const m = savedMode(); return m === 'teacher' || m === 'parent' ? m : 'student'; };
   function signinView() {
     const m = S.mode, title = m === 'teacher' ? 'Teacher portal' : m === 'parent' ? 'Parent sign in' : 'Student sign in';
     const sub = m === 'teacher' ? 'Sign in to manage your courses, students and lectures.' : m === 'parent' ? `Use the email ${C.teacherShort} registered for you as a parent.` : `Use the Gmail address ${C.teacherShort} registered for you.`;
