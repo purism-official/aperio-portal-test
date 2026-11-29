@@ -159,7 +159,7 @@
     const t = S.cache.titles && S.cache.titles[id];
     return `<a class="crumb" href="${back}">Back to course</a>${t ? head(esc(t.title), '') : ''}
       <div class="lesson"><div class="vwrap" id="vwrap" aria-label="Lecture video"></div>
-      <div class="row between pad-t"><p class="muted small">This lecture plays inside the portal only, on one screen at a time. Your name shows on the video, so recordings can be traced.</p>
+      <div class="row between pad-t"><p class="muted small">Screen recording and screenshots are not allowed. Your name floats on the video, so any recording shows who made it. Lectures play inside the portal only, on one screen at a time.</p>
       ${S.me.role === 'student' ? '<span class="tag" id="wprog">Progress saves as you watch</span>' : '<span class="tag">Teacher preview</span>'}</div></div>`;
   }
   function mountPlayer() {
@@ -485,6 +485,16 @@
   const prot = () => !S.me || S.me.role !== 'teacher';
   const onLesson = () => ['watch', 'notes'].includes(route()[0]);
   const pauseVideo = () => { if (P) P.pause(); };
+  let blurT; const flashBlur = () => { document.body.classList.add('away'); clearTimeout(blurT); blurT = setTimeout(() => { if (document.hasFocus()) document.body.classList.remove('away'); }, 3000); };
+  document.addEventListener('keyup', (e) => { if (prot() && onLesson() && (e.key || '').toLowerCase() === 'printscreen') { pauseVideo(); flashBlur(); navigator.clipboard && navigator.clipboard.writeText('').catch(() => {}); } });
+  // In page screen capture (a script or extension asking this page to share its screen) is refused on lesson pages.
+  try {
+    const md = navigator.mediaDevices;
+    if (md && md.getDisplayMedia) {
+      const real = md.getDisplayMedia.bind(md);
+      md.getDisplayMedia = (...a) => { if (prot() && onLesson()) { pauseVideo(); toast('Screen recording is not allowed on lessons.'); return Promise.reject(new DOMException('Not allowed', 'NotAllowedError')); } return real(...a); };
+    }
+  } catch {}
   document.addEventListener('contextmenu', (e) => { if (prot() && (onLesson() || e.target.closest('.vwrap,.pdf'))) { e.preventDefault(); toast('Lectures and notes stay inside the portal.'); } });
   document.addEventListener('keydown', (e) => {
     if (!prot()) return;
@@ -494,6 +504,8 @@
     const copying = onLesson() && mod && ['c', 'a', 'x'].includes(k);
     if (devtools || saving || copying) { e.preventDefault(); e.stopPropagation(); toast(saving ? 'Saving and printing are turned off here.' : devtools ? 'Developer tools are turned off on lesson pages.' : 'Copying is turned off here.'); }
     if (k === 'printscreen') { pauseVideo(); document.body.classList.add('away'); navigator.clipboard && navigator.clipboard.writeText('').catch(() => {}); }
+    // screenshot shortcuts: Windows Win+Shift+S, Mac Cmd+Shift+3/4/5. Blur the lesson for a moment.
+    if (onLesson() && ((e.metaKey && e.shiftKey) || (e.shiftKey && (k === 'meta' || k === 'os')))) { pauseVideo(); flashBlur(); }
   }, true);
   ['copy', 'cut', 'dragstart', 'selectstart'].forEach((t) => document.addEventListener(t, (e) => { if (prot() && onLesson() && !e.target.closest('input,textarea')) e.preventDefault(); }));
   // leaving the tab or window pauses the lecture and blurs it

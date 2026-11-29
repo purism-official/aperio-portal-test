@@ -153,15 +153,23 @@
     }, 1000);
 
     // ── PART 4: watermark that moves, and pauses the video if someone hides it ──
-    // Only the student's name, small, in the top corner of the video.
+    // The student's name, small, floating slowly to a new spot every few seconds,
+    // so a screen recording always shows who made it and the name can't simply be cropped out.
     const markText = String(data.watermark || '').split(',')[0].trim();
-    let corner;
+    let corner, floatT;
+    const drift = () => {
+      if (!corner) return;
+      corner.style.left = (3 + Math.random() * 72) + '%';
+      corner.style.top = (5 + Math.random() * 78) + '%';
+    };
     const makeMarks = () => {
       corner && corner.remove();
       corner = el('div', 'wm2'); corner.textContent = markText; corner.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(corner);
+      wrap.appendChild(corner); drift();
     };
     makeMarks();
+    const floatLoop = () => { drift(); floatT = setTimeout(floatLoop, 5000 + Math.random() * 4000); };
+    floatT = setTimeout(floatLoop, 5000 + Math.random() * 4000);
     const visible = (n) => { if (!n || !wrap.contains(n) || n.textContent.trim() === '') return false;
       const cs = getComputedStyle(n), r = n.getBoundingClientRect();
       return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) >= 0.15 && r.width > 20 && r.height > 6 && !n.hidden; };
@@ -209,7 +217,7 @@
 
     function destroy() {
       if (dead) return; dead = true;
-      clearInterval(clock); clearInterval(beatT); clearInterval(guardT); mo.disconnect();
+      clearInterval(clock); clearInterval(beatT); clearInterval(guardT); clearTimeout(floatT); mo.disconnect();
       try { v.destroy(); } catch {}
     }
     return {
@@ -221,7 +229,7 @@
         destroy();
         Promise.resolve().then(() => hooks.beat(data.play_id, pos, w, d)).catch(() => {}).finally(() => hooks.end && hooks.end(data.play_id));
       },
-      get watched() { return watched; }, adapter: v,
+      get watched() { return watched; }, adapter: v, drift,
     };
   }
 
